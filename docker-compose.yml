@@ -13,11 +13,16 @@ services:
       dockerfile: Dockerfile
     container_name: sharkbot_api
     environment:
+      - PGHOST=postgres
+      - PGPORT=5432
+      - PGDATABASE=${DB_NAME}
+      - PGUSER=${DB_USER}
+      - PGPASSWORD=${DB_PASS}
       - REDIS_URL=redis://default:${REDIS_PASS}@redis:6379
       - REDIS_PASS=${REDIS_PASS}
-      - DB_NAME=${DB_NAME}
-      - DB_PASS=${DB_PASS}
-      - DB_USER=${DB_USER}
+      - API_PORT=50051
+    ports:
+        - "50051:50051"
     depends_on:
       migrate:
         condition: service_completed_successfully
