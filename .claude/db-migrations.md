@@ -62,7 +62,7 @@ Source sketch: `../proto/.claude/db-changes-v0.2.0.md` (reviewed 2026-12-08; cor
 Priority per `../PROMPT.md`: these, then B2+B3+B5, D1; `transfer_guild_owner` (c) is now cuttable.
 
 1. [x] `economy_per_community` — done in `20261208142710_economy_per_community.sql` (owner-written, Claude-reviewed
-   2026-12-08; owner ran up → rollback → up locally, `schema.sql` diff checked; exact-restore check pending CI).
+   2026-12-08; owner ran up → rollback → up locally, `schema.sql` diff checked; committed, pushed, CI destructive round trip green).
    Api follow-up still open. Sketch §1–2, plus: `economy_transactions_player_id_fkey` → `ON DELETE CASCADE`;
    drop the now-redundant `economy_connections_player_id_fkey` (composite FK covers it). `ADD COLUMN ... NOT NULL`
    without default fails on non-empty tables — intended: CI DB is empty; owner empties local dev economy rows by hand
@@ -70,7 +70,9 @@ Priority per `../PROMPT.md`: these, then B2+B3+B5, D1; `transfer_guild_owner` (c
    in two communities — document like (b). Api follow-up: `CONNECTION_UNIQUE_CONSTRAINT` in
    `services/api/src/lib/economy/addNewUser.ts` → `economy_connections_community_platform_user_key`, inserts take
    `community_id`.
-2. [ ] `moderation_action_results` — sketch §6–7 (enums + table; same-transaction use is fine, only `ADD VALUE` is restricted).
+2. [x] `moderation_action_results` — done in `20261208182124_moderation_action_results.sql` (owner-written,
+   Claude-reviewed 2026-12-08; owner ran up → rollback → up, `schema.sql` diff checked; CI pending). Constraint
+   names follow Postgres defaults (`_pkey`/`_fkey`/`_check`); `detail` nullable. Sketch §6–7 (enums + table; same-transaction use is fine, only `ADD VALUE` is restricted).
 3. [ ] `moderation_logs_required_actions` — sketch §8, `moderation_action[] NOT NULL DEFAULT '{}'`.
 
 Not now: `add_economy_player` (see Decisions); `transfer_balance` (PayUser not on the Phase 1 path; when written: lock
