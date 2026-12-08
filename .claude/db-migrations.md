@@ -24,6 +24,9 @@
 | Migration (b) `down` converts "none" to per-guild empty rulesets instead of deleting active-ruleset rows | Owner decision: every guild keeps an active ruleset after a rollback. |
 | Exactly **one owner per guild** | Owner decision. Enforced by a partial unique index on `moderator_user (platform, platform_guild_id) WHERE mod_rules_id = <owner id>`. Co-owners get an ordinary bundle with owner-like flags. Owner rows in `moderator_user` are protected from delete/update (otherwise deleting the grant locks the owner out even if the bundle is locked). |
 | Ownership changes only via `transfer_guild_owner`, called by the **bot on platform events** | Owner decision. The platform is the source of truth: community mods change the owner on the platform itself (the bot should not hold permission to transfer ownership); the bot observes the change (e.g. Discord guild owner update) and mirrors it. Twitch channel owner = broadcaster, never changes, so it is never called there. No dashboard button. |
+| v0.2.0: deleting a community **cascades** through `economy_players` to `economy_transactions` (FK gets `ON DELETE CASCADE`) | Owner decision (2026-12-08): a deleted community's currency has no meaning; otherwise any transaction blocks community deletion. |
+| v0.2.0: no `add_economy_player` DB function; `AddNewUser` stays plain SQL in the Api | Owner decision (2026-12-08), after Claude's recommendation. The `1, SQLERRM` convention loses SQLSTATE/constraint name the Api maps to `ALREADY_EXISTS`; function changes need verbatim-restoring `down`s; only the Api touches the DB. Rule: DB functions for multi-step invariants (e.g. `create_community`, future `transfer_balance`), plain SQL for simple CRUD. |
+| v0.2.0: `moderation_logs.required_actions` added in this release | Owner decision (2026-12-08): lets `ReportActionResult` validate that an action was required and keeps the audit correct after a ruleset is edited/deleted. |
 | `add_guild_to_community` copies moderators from **one** optional source guild (`foreign_guild_id`, NULL = copy nothing) instead of `add_moderators BOOLEAN` | Owner decision (option C of: no copy / intersection / single source; union rejected as privilege escalation). A mod may be in several guilds with different bundles; copying from a single chosen guild is deterministic and never grants more than the mod already had there. Bundles are copied as new `mod_rules` rows for the new guild (per-guild permissions), named with a `from_<guild_id>` marker, and copied mods point at the copies. Role grants (`moderator_platform_role`) are not copied — role IDs are guild-specific. Holders of the source guild's default (owner) bundle are skipped: usually the same person as the new owner, otherwise owner-level access should be granted explicitly. Signature change ⇒ migration needs DROP + CREATE; down restores the old function. |
 
 ## Schema review findings
@@ -53,7 +56,36 @@ Deferred: **D3** `updated_at` never maintained (no trigger); **D4** no `balance 
 5. [ ] Built-ins (right after B6), as three migrations in order: ~~(b)~~ done in `20260928152503_builtin_none_ruleset.sql` (2026-09-28) — `none_ruleset_id()` (IMMUTABLE, …0002), `rulesets.belongs_to` nullable + `chk_builtin_none_ruleset`, "None" row, backfill of guilds without an active ruleset, `create_community`/`add_guild_to_community` insert "none" as active, triggers `lock_builtin_none_ruleset_trigger` (no update/delete of "none") and `lock_builtin_none_no_rules_added_trigger` (BEFORE, no rules in "none") → `lock_builtin_none_ruleset()`. B4's RESTRICT kept (an earlier draft used `ON DELETE SET DEFAULT`, rejected: it silently disables moderation, and on the `community_id` FK it broke community deletion). `down` is data-preserving: guilds on "none" get a per-guild empty ruleset `none ruleset <guild_id> <platform>` (platform is required — same guild ID on two platforms in one community collided on `UNIQUE (belongs_to, ruleset_name)`), so every guild keeps an active ruleset. Known limits: re-`up` after a rollback does not convert those copies back to "none"; the generated name can exceed `VARCHAR(100)` for guild IDs longer than ~75 chars (Discord/Twitch IDs ~20). Tested: CI round trip (all 7), backfill (existing active ruleset kept), new guilds get "none", switch away/back, community delete cascades, locks on `rulesets`/`rules`, rollback with the same guild ID on two platforms, re-`up`. ~~(a)~~ done in `20260927185611_builtin_owner_bundle.sql` — `owner_rules_id()` (IMMUTABLE, fixed UUID …0001), `chk_builtin`, conversion with multiple-holder stop, `moderator_user_one_owner_per_guild`, triggers `lock_owner_bundle` (always raises) and `lock_owner_new`/`lock_owner_old` → `lock_owner_rows()` (allowed only when `sharkbot.owner_change = 'on'`, set via the function-level `SET` clause on `create_community`/`add_guild_to_community`); tested locks L1–L8, both functions, conversion + rollback with data. Note: the setting guards against mistakes, not malicious SQL — real protection needs restricted DB roles for the Api (Phase 2). Was: (a) shared owner bundle + data conversion of existing per-guild default bundles + `create_community`/`add_guild_to_community` updates + lock triggers + one-owner index + owner-row protection; (b) shared "none" ruleset + set as active for new (and existing un-set) guilds + lock; (c) `transfer_guild_owner` as the only way to change an owner row.
 6. [ ] Decide on pgTAP for SQL-function tests (pending owner)
 
-## Next session: migration (c) — `transfer_guild_owner`
+## Next: proto v0.2.0 migrations (milestone Dec 14; owner writes, Claude reviews)
+
+Source sketch: `../proto/.claude/db-changes-v0.2.0.md` (reviewed 2026-12-08; corrections below take precedence).
+Priority per `../PROMPT.md`: these, then B2+B3+B5, D1; `transfer_guild_owner` (c) is now cuttable.
+
+1. [x] `economy_per_community` — done in `20261208142710_economy_per_community.sql` (owner-written, Claude-reviewed
+   2026-12-08; owner ran up → rollback → up locally, `schema.sql` diff checked; exact-restore check pending CI).
+   Api follow-up still open. Sketch §1–2, plus: `economy_transactions_player_id_fkey` → `ON DELETE CASCADE`;
+   drop the now-redundant `economy_connections_player_id_fkey` (composite FK covers it). `ADD COLUMN ... NOT NULL`
+   without default fails on non-empty tables — intended: CI DB is empty; owner empties local dev economy rows by hand
+   (no `DELETE` in `up`). Known `down` limit: re-adding `UNIQUE (platform, platform_user_id)` fails once an account is
+   in two communities — document like (b). Api follow-up: `CONNECTION_UNIQUE_CONSTRAINT` in
+   `services/api/src/lib/economy/addNewUser.ts` → `economy_connections_community_platform_user_key`, inserts take
+   `community_id`.
+2. [ ] `moderation_action_results` — sketch §6–7 (enums + table; same-transaction use is fine, only `ADD VALUE` is restricted).
+3. [ ] `moderation_logs_required_actions` — sketch §8, `moderation_action[] NOT NULL DEFAULT '{}'`.
+
+Not now: `add_economy_player` (see Decisions); `transfer_balance` (PayUser not on the Phase 1 path; when written: lock
+both rows `FOR UPDATE` ordered by id, check balance since D4 has no CHECK); `economy_connection_codes` changes
+(connection codes cut from Phase 1). D5 note: once the global unique on `economy_connections` goes,
+`idx_connections_platform` is no longer redundant.
+
+Test cases to suggest for 1–3: same account in two communities; second registration in the same community hits the
+new constraint; community delete with transactions cascades; composite FK rejects a mismatched `community_id`;
+repeated report upserts one row; rollback round trip in CI.
+
+Docs follow-up: `CLAUDE.md` "Schema domains" economy text (per community now), repo layout (`services/`) and
+narrowed roles from `../PROMPT.md` — Claude proposes wording, owner edits.
+
+## Earlier plan: migration (c) — `transfer_guild_owner`
 
 Bot-triggered on platform events (see Decisions); function-level `SET sharkbot.owner_change = 'on'`; swaps the single owner row of a guild (the one-owner index and owner-row locks from (a) must hold). Then B2+B3+B5 (ruleset resolution) using "none" as the fallback; D2's future check must allow "none" (it belongs to no community).
 
