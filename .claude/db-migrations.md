@@ -71,9 +71,11 @@ Priority per `../PROMPT.md`: these, then B2+B3+B5, D1; `transfer_guild_owner` (c
    `services/api/src/lib/economy/addNewUser.ts` → `economy_connections_community_platform_user_key`, inserts take
    `community_id`.
 2. [x] `moderation_action_results` — done in `20261208182124_moderation_action_results.sql` (owner-written,
-   Claude-reviewed 2026-12-08; owner ran up → rollback → up, `schema.sql` diff checked; CI pending). Constraint
+   Claude-reviewed 2026-12-08; owner ran up → rollback → up, `schema.sql` diff checked; pushed, CI green). Constraint
    names follow Postgres defaults (`_pkey`/`_fkey`/`_check`); `detail` nullable. Sketch §6–7 (enums + table; same-transaction use is fine, only `ADD VALUE` is restricted).
-3. [ ] `moderation_logs_required_actions` — sketch §8, `moderation_action[] NOT NULL DEFAULT '{}'`.
+3. [x] `moderation_logs_required_actions` — done in `20261208184609_moderation_logs_required_actions.sql`
+   (owner-written, Claude-reviewed 2026-12-08; up → rollback → up, `schema.sql` diff checked; CI pending). Filled by
+   the Api when CheckMessage logs an offence (from `breaking_reactions.message_action`/`offender_reaction`). Sketch §8, `moderation_action[] NOT NULL DEFAULT '{}'`.
 
 Not now: `add_economy_player` (see Decisions); `transfer_balance` (PayUser not on the Phase 1 path; when written: lock
 both rows `FOR UPDATE` ordered by id, check balance since D4 has no CHECK); `economy_connection_codes` changes
