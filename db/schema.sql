@@ -30,12 +30,38 @@ COMMENT ON EXTENSION "uuid-ossp" IS 'generate universally unique identifiers (UU
 
 
 --
+-- Name: action_outcome; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.action_outcome AS ENUM (
+    'applied',
+    'failed_missing_permissions',
+    'failed_role_hierarchy',
+    'failed_user_unreachable',
+    'failed_other'
+);
+
+
+--
 -- Name: message_reaction; Type: TYPE; Schema: public; Owner: -
 --
 
 CREATE TYPE public.message_reaction AS ENUM (
     'delete',
     'nothing'
+);
+
+
+--
+-- Name: moderation_action; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.moderation_action AS ENUM (
+    'delete_message',
+    'warn',
+    'timed_ban',
+    'perma_ban',
+    'kick'
 );
 
 
@@ -556,6 +582,20 @@ CREATE TABLE public.mod_rules (
 
 
 --
+-- Name: moderation_action_results; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.moderation_action_results (
+    log_id uuid NOT NULL,
+    action public.moderation_action NOT NULL,
+    outcome public.action_outcome NOT NULL,
+    detail text,
+    reported_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT moderation_action_results_detail_length_check CHECK ((length(detail) <= 1000))
+);
+
+
+--
 -- Name: moderation_logs; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -786,6 +826,14 @@ ALTER TABLE ONLY public.mod_rules
 
 ALTER TABLE ONLY public.mod_rules
     ADD CONSTRAINT mod_rules_platform_platform_guild_id_rules_name_key UNIQUE (platform, platform_guild_id, rules_name);
+
+
+--
+-- Name: moderation_action_results moderation_action_results_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.moderation_action_results
+    ADD CONSTRAINT moderation_action_results_pkey PRIMARY KEY (log_id, action);
 
 
 --
@@ -1062,6 +1110,14 @@ ALTER TABLE ONLY public.guild_active_ruleset
 
 
 --
+-- Name: moderation_action_results moderation_action_results_log_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.moderation_action_results
+    ADD CONSTRAINT moderation_action_results_log_id_fkey FOREIGN KEY (log_id) REFERENCES public.moderation_logs(id) ON DELETE CASCADE;
+
+
+--
 -- Name: moderation_logs moderation_logs_breaking_reaction_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1127,4 +1183,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20260927175145'),
     ('20260927185611'),
     ('20260928152503'),
-    ('20261208142710');
+    ('20261208142710'),
+    ('20261208182124');
