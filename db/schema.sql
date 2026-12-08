@@ -488,7 +488,8 @@ CREATE TABLE public.economy_connections (
     player_id uuid NOT NULL,
     platform public.platform_type NOT NULL,
     platform_user_id character varying(255) NOT NULL,
-    created_at timestamp with time zone DEFAULT now()
+    created_at timestamp with time zone DEFAULT now(),
+    community_id uuid NOT NULL
 );
 
 
@@ -500,7 +501,8 @@ CREATE TABLE public.economy_players (
     id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
     balance bigint DEFAULT 0,
     created_at timestamp with time zone DEFAULT now(),
-    last_daily_reward timestamp with time zone
+    last_daily_reward timestamp with time zone,
+    community_id uuid NOT NULL
 );
 
 
@@ -715,6 +717,14 @@ ALTER TABLE ONLY public.economy_connection_codes
 
 
 --
+-- Name: economy_connections economy_connections_community_platform_user_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.economy_connections
+    ADD CONSTRAINT economy_connections_community_platform_user_key UNIQUE (community_id, platform, platform_user_id);
+
+
+--
 -- Name: economy_connections economy_connections_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -723,19 +733,19 @@ ALTER TABLE ONLY public.economy_connections
 
 
 --
--- Name: economy_connections economy_connections_platform_platform_user_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.economy_connections
-    ADD CONSTRAINT economy_connections_platform_platform_user_id_key UNIQUE (platform, platform_user_id);
-
-
---
 -- Name: economy_connections economy_connections_player_id_platform_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.economy_connections
     ADD CONSTRAINT economy_connections_player_id_platform_key UNIQUE (player_id, platform);
+
+
+--
+-- Name: economy_players economy_players_id_community_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.economy_players
+    ADD CONSTRAINT economy_players_id_community_key UNIQUE (id, community_id);
 
 
 --
@@ -1004,11 +1014,19 @@ ALTER TABLE ONLY public.economy_connection_codes
 
 
 --
--- Name: economy_connections economy_connections_player_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: economy_connections economy_connections_player_community_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.economy_connections
-    ADD CONSTRAINT economy_connections_player_id_fkey FOREIGN KEY (player_id) REFERENCES public.economy_players(id) ON DELETE CASCADE;
+    ADD CONSTRAINT economy_connections_player_community_fkey FOREIGN KEY (player_id, community_id) REFERENCES public.economy_players(id, community_id) ON DELETE CASCADE;
+
+
+--
+-- Name: economy_players economy_players_community_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.economy_players
+    ADD CONSTRAINT economy_players_community_id_fkey FOREIGN KEY (community_id) REFERENCES public.community(id) ON DELETE CASCADE;
 
 
 --
@@ -1016,7 +1034,7 @@ ALTER TABLE ONLY public.economy_connections
 --
 
 ALTER TABLE ONLY public.economy_transactions
-    ADD CONSTRAINT economy_transactions_player_id_fkey FOREIGN KEY (player_id) REFERENCES public.economy_players(id);
+    ADD CONSTRAINT economy_transactions_player_id_fkey FOREIGN KEY (player_id) REFERENCES public.economy_players(id) ON DELETE CASCADE;
 
 
 --
@@ -1108,4 +1126,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20260927175128'),
     ('20260927175145'),
     ('20260927185611'),
-    ('20260928152503');
+    ('20260928152503'),
+    ('20261208142710');
