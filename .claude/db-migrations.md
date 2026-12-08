@@ -1,6 +1,10 @@
 # DB migrations (roadmap Phase 1, item 1)
 
-## Current state (2026-09-27)
+## Current state (2026-12-08)
+
+- 9 migrations, all CI green: baseline, B1, B4, B6, built-ins (a) and (b), and the three proto v0.2.0 migrations (economy per community, action results, `required_actions`). Next: B2+B3+B5, then D1 (see "Next session").
+
+### Setup (2026-09-27)
 
 - dbmate 2.36.0 runs as the one-shot `migrate` compose service (`--wait up`); `api` waits for it to complete. The Postgres init-script mount (`./db → /docker-entrypoint-initdb.d`) is removed.
 - `db/migrations/20260927000001_baseline.sql` = old `db/00…03-*.sql` copied unchanged, plus an explicit `down` (drops functions, tables, types, `uuid-ossp`).
@@ -56,7 +60,7 @@ Deferred: **D3** `updated_at` never maintained (no trigger); **D4** no `balance 
 5. [ ] Built-ins (right after B6), as three migrations in order: ~~(b)~~ done in `20260928152503_builtin_none_ruleset.sql` (2026-09-28) — `none_ruleset_id()` (IMMUTABLE, …0002), `rulesets.belongs_to` nullable + `chk_builtin_none_ruleset`, "None" row, backfill of guilds without an active ruleset, `create_community`/`add_guild_to_community` insert "none" as active, triggers `lock_builtin_none_ruleset_trigger` (no update/delete of "none") and `lock_builtin_none_no_rules_added_trigger` (BEFORE, no rules in "none") → `lock_builtin_none_ruleset()`. B4's RESTRICT kept (an earlier draft used `ON DELETE SET DEFAULT`, rejected: it silently disables moderation, and on the `community_id` FK it broke community deletion). `down` is data-preserving: guilds on "none" get a per-guild empty ruleset `none ruleset <guild_id> <platform>` (platform is required — same guild ID on two platforms in one community collided on `UNIQUE (belongs_to, ruleset_name)`), so every guild keeps an active ruleset. Known limits: re-`up` after a rollback does not convert those copies back to "none"; the generated name can exceed `VARCHAR(100)` for guild IDs longer than ~75 chars (Discord/Twitch IDs ~20). Tested: CI round trip (all 7), backfill (existing active ruleset kept), new guilds get "none", switch away/back, community delete cascades, locks on `rulesets`/`rules`, rollback with the same guild ID on two platforms, re-`up`. ~~(a)~~ done in `20260927185611_builtin_owner_bundle.sql` — `owner_rules_id()` (IMMUTABLE, fixed UUID …0001), `chk_builtin`, conversion with multiple-holder stop, `moderator_user_one_owner_per_guild`, triggers `lock_owner_bundle` (always raises) and `lock_owner_new`/`lock_owner_old` → `lock_owner_rows()` (allowed only when `sharkbot.owner_change = 'on'`, set via the function-level `SET` clause on `create_community`/`add_guild_to_community`); tested locks L1–L8, both functions, conversion + rollback with data. Note: the setting guards against mistakes, not malicious SQL — real protection needs restricted DB roles for the Api (Phase 2). Was: (a) shared owner bundle + data conversion of existing per-guild default bundles + `create_community`/`add_guild_to_community` updates + lock triggers + one-owner index + owner-row protection; (b) shared "none" ruleset + set as active for new (and existing un-set) guilds + lock; (c) `transfer_guild_owner` as the only way to change an owner row.
 6. [ ] Decide on pgTAP for SQL-function tests (pending owner)
 
-## Next: proto v0.2.0 migrations (milestone Dec 14; owner writes, Claude reviews)
+## Proto v0.2.0 migrations — done 2026-12-08 (milestone Dec 14 met; owner wrote, Claude reviewed)
 
 Source sketch: `../proto/.claude/db-changes-v0.2.0.md` (reviewed 2026-12-08; corrections below take precedence).
 Priority per `../PROMPT.md`: these, then B2+B3+B5, D1; `transfer_guild_owner` (c) is now cuttable.
@@ -74,7 +78,7 @@ Priority per `../PROMPT.md`: these, then B2+B3+B5, D1; `transfer_guild_owner` (c
    Claude-reviewed 2026-12-08; owner ran up → rollback → up, `schema.sql` diff checked; pushed, CI green). Constraint
    names follow Postgres defaults (`_pkey`/`_fkey`/`_check`); `detail` nullable. Sketch §6–7 (enums + table; same-transaction use is fine, only `ADD VALUE` is restricted).
 3. [x] `moderation_logs_required_actions` — done in `20261208184609_moderation_logs_required_actions.sql`
-   (owner-written, Claude-reviewed 2026-12-08; up → rollback → up, `schema.sql` diff checked; CI pending). Filled by
+   (owner-written, Claude-reviewed 2026-12-08; up → rollback → up, `schema.sql` diff checked; pushed, CI green). Filled by
    the Api when CheckMessage logs an offence (from `breaking_reactions.message_action`/`offender_reaction`). Sketch §8, `moderation_action[] NOT NULL DEFAULT '{}'`.
 
 Not now: `add_economy_player` (see Decisions); `transfer_balance` (PayUser not on the Phase 1 path; when written: lock
@@ -82,20 +86,28 @@ both rows `FOR UPDATE` ordered by id, check balance since D4 has no CHECK); `eco
 (connection codes cut from Phase 1). D5 note: once the global unique on `economy_connections` goes,
 `idx_connections_platform` is no longer redundant.
 
-Test cases to suggest for 1–3: same account in two communities; second registration in the same community hits the
+Test cases to suggest for 1–3 (not written yet; DB-level tests wait on the pgTAP decision, TODO 6, or go in the Api's integration tests): same account in two communities; second registration in the same community hits the
 new constraint; community delete with transactions cascades; composite FK rejects a mismatched `community_id`;
 repeated report upserts one row; rollback round trip in CI.
 
-Docs follow-up: `CLAUDE.md` "Schema domains" economy text (per community now), repo layout (`services/`) and
-narrowed roles from `../PROMPT.md` — Claude proposes wording, owner edits.
+Docs follow-up: done 2026-12-08 — `CLAUDE.md` synced with `../PROMPT.md` §1–2 and updated (schema domains, compose
+notes, roadmap status); applied by Claude with owner approval (agent notes, not user docs).
+
+## Next session (from 2026-12-08)
+
+1. **B2+B3+B5** (ruleset resolution, blocks the Api's `CheckMessage`; milestone Dec 21): server-wide overrides possible (B2), fallback to `guild_active_ruleset` / "none" (B3), `UNIQUE NULLS NOT DISTINCT` on `ruleset_overrides` (B5). Function change ⇒ `down` restores the old body verbatim.
+2. **D1** (`ruleset_overrides`/`moderation_logs` keyed by guild without `platform`; `p_platform` unused).
+3. Cross-repo follow-ups (owner, outside this repo): Api `addNewUser.ts` constraint name + `community_id` when bumping to proto `v0.2.0` (until then Api `AddNewUser` fails against this schema); Api fills `moderation_logs.required_actions` in `CheckMessage`; `../proto/.claude/db-changes-v0.2.0.md` can be marked as applied.
+
+Process used for v0.2.0 (worked well, keep it): owner writes migration → Claude reviews file → owner runs up → rollback → up locally → Claude checks the `schema.sql` diff → owner commits migration + `schema.sql`, notes in a separate `docs(claude)` commit → CI destructive round trip.
 
 ## Earlier plan: migration (c) — `transfer_guild_owner`
 
 Bot-triggered on platform events (see Decisions); function-level `SET sharkbot.owner_change = 'on'`; swaps the single owner row of a guild (the one-owner index and owner-row locks from (a) must hold). Then B2+B3+B5 (ruleset resolution) using "none" as the fallback; D2's future check must allow "none" (it belongs to no community).
 
-Open infra item: local `postgres:16-alpine` was 16.13 while CI pulled 16.15, so the `-- Dumped from database version` header in `schema.sql` flips between machines and CI's `git diff` check fails. Fixed for now with `docker compose pull postgres`; durable fix: owner pins an exact tag (`postgres:16.15-alpine`) in compose, committed together with (b).
+Open infra item: local `postgres:16-alpine` was 16.13 while CI pulled 16.15, so the `-- Dumped from database version` header in `schema.sql` flips between machines and CI's `git diff` check fails. Resolved: compose pins `postgres:16.15-alpine`.
 
-Paused 2026-09-28: owner is switching to proto/Api work; resume here with (c).
+Paused 2026-09-28 for proto/Api work. As of 2026-12-08 (c) is cuttable per `../PROMPT.md`; B2+B3+B5 come first.
 
 ## How changes are tested (for Claude)
 
