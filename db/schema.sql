@@ -610,6 +610,7 @@ CREATE TABLE public.moderation_logs (
     message_content_snapshot text,
     created_at timestamp with time zone DEFAULT now(),
     valid_until timestamp with time zone,
+    required_actions public.moderation_action[] DEFAULT '{}'::public.moderation_action[] NOT NULL,
     CONSTRAINT offence_validity CHECK (((valid_until IS NULL) OR (valid_until > created_at)))
 );
 
@@ -1184,4 +1185,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20260927185611'),
     ('20260928152503'),
     ('20261208142710'),
-    ('20261208182124');
+    ('20261208182124'),
+    ('20261208184609');
