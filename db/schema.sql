@@ -675,6 +675,7 @@ CREATE TABLE public.ruleset_overrides (
     override_threshold_value integer,
     override_window_sec integer,
     override_enabled boolean DEFAULT true,
+    platform public.platform_type NOT NULL,
     CONSTRAINT check_scope_validity CHECK (((channel_id IS NOT NULL) OR (role_id IS NOT NULL) OR (user_id IS NOT NULL)))
 );
 
@@ -965,7 +966,7 @@ CREATE INDEX idx_logs_breaking_reaction ON public.moderation_logs USING btree (b
 -- Name: idx_logs_guild; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_logs_guild ON public.moderation_logs USING btree (server_fk, created_at);
+CREATE INDEX idx_logs_guild ON public.moderation_logs USING btree (platform, server_fk, created_at);
 
 
 --
@@ -993,7 +994,7 @@ CREATE INDEX idx_moderator_user_platform_user_id ON public.moderator_user USING 
 -- Name: idx_ruleset_overrides_server_priority; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_ruleset_overrides_server_priority ON public.ruleset_overrides USING btree (server_fk, priority);
+CREATE INDEX idx_ruleset_overrides_server_priority ON public.ruleset_overrides USING btree (platform, server_fk, priority);
 
 
 --
@@ -1159,6 +1160,14 @@ ALTER TABLE ONLY public.ruleset_overrides
 
 
 --
+-- Name: ruleset_overrides ruleset_overrides_server_fk_platform_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ruleset_overrides
+    ADD CONSTRAINT ruleset_overrides_server_fk_platform_fkey FOREIGN KEY (server_fk, platform) REFERENCES public.community_guilds(platform_guild_id, platform) ON DELETE CASCADE;
+
+
+--
 -- Name: rulesets rulesets_belongs_to_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1186,4 +1195,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20260928152503'),
     ('20261208142710'),
     ('20261208182124'),
-    ('20261208184609');
+    ('20261208184609'),
+    ('20261213163827');
