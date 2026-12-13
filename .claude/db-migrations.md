@@ -93,6 +93,14 @@ repeated report upserts one row; rollback round trip in CI.
 Docs follow-up: done 2026-12-08 — `CLAUDE.md` synced with `../PROMPT.md` §1–2 and updated (schema domains, compose
 notes, roadmap status); applied by Claude with owner approval (agent notes, not user docs).
 
+## Ruleset resolution work (2026-12-13)
+
+Owner decisions (2026-12-13): B2 = option (b): keep `check_scope_validity`, delete the server-wide branch of `get_active_ruleset_for_context`; `guild_active_ruleset` is the only server-wide setting (the B3 fallback). D2 and D5 cut from Phase 1. D7 (`use_gen_random_uuid`) and (c) `transfer_guild_owner` stay. Pending owner decision: B5 unique key without `ruleset_id` (Claude recommends: one ruleset per scope) and `ruleset_id NOT NULL`.
+
+Migration order: (1) `20261213163827_add_platform_to_ruleset_overrides.sql` (D1), (2) `20261213170920_fix_ruleset_resolution.sql` (B2+B3+B5), (3) `use_gen_random_uuid` (D7), (4) `transfer_guild_owner` (c).
+
+Review of (1), first draft (2026-12-13), not applied yet: `ALTER TYPE platform_type ADD VALUE 'all'` used as the column default in the same transaction fails (`unsafe use of new value`, reproduced on 16.15); `down` cannot remove the enum value, so the CI round trip would fail; 'all' would also leak into every `platform_type` column and the proto mapping, and could never pass the new FK to `community_guilds`. Fix: no enum change, `platform` `NOT NULL` without default (empty local override rows by hand). Index column order differs between the two indexes (nit).
+
 ## Next session (from 2026-12-08)
 
 1. **B2+B3+B5** (ruleset resolution, blocks the Api's `CheckMessage`; milestone Dec 21): server-wide overrides possible (B2), fallback to `guild_active_ruleset` / "none" (B3), `UNIQUE NULLS NOT DISTINCT` on `ruleset_overrides` (B5). Function change ⇒ `down` restores the old body verbatim.
