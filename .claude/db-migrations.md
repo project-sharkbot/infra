@@ -101,6 +101,11 @@ Migration order: (1) `20261213163827_add_platform_to_ruleset_overrides.sql` (D1)
 
 Review of (1), first draft (2026-12-13), not applied yet: `ALTER TYPE platform_type ADD VALUE 'all'` used as the column default in the same transaction fails (`unsafe use of new value`, reproduced on 16.15); `down` cannot remove the enum value, so the CI round trip would fail; 'all' would also leak into every `platform_type` column and the proto mapping, and could never pass the new FK to `community_guilds`. Fix: no enum change, `platform` `NOT NULL` without default (empty local override rows by hand). Index column order differs between the two indexes (nit).
 
+(1) committed 2026-12-13 (`d522a52`), not pushed yet as of 2026-12-15. B5 key decided without `ruleset_id`, plus `ruleset_id NOT NULL` (owner, 2026-12-15).
+
+Review of (2), first full draft (2026-12-15), tested by Claude on a throwaway DB (scratchpad, `sbci_m2`, 8 behaviour cases): fallback, platform filter, disabled override, B5 unique, NOT NULL and the cascade all pass. Two bugs: `ORDER BY` lost both `DESC`s (channel beats role/user, lowest priority wins); the `down` function body was reformatted, not verbatim (CI round-trip diff fails). Constraint/NOT NULL `down` restores exactly. Owner's local DB drifted again (new B5 constraint present while (2) unapplied; caused by the earlier empty-`down` rollback) — fix by hand before `up`.
+Re-test 2026-12-15: sort order fixed, all 8 cases pass; `down` body still not verbatim. Gotcha: `db/schema.sql` strips trailing whitespace, but Postgres stores function bodies byte-for-byte and CI compares raw `pg_dump`s — copy old bodies from the migration that last defined them (here baseline lines 512–541, trailing spaces after `SELECT`, `WHERE`, `ORDER BY`, `CASE`), never from `schema.sql`, and keep the IDE from reformatting.
+
 ## Next session (from 2026-12-08)
 
 1. **B2+B3+B5** (ruleset resolution, blocks the Api's `CheckMessage`; milestone Dec 21): server-wide overrides possible (B2), fallback to `guild_active_ruleset` / "none" (B3), `UNIQUE NULLS NOT DISTINCT` on `ruleset_overrides` (B5). Function change ⇒ `down` restores the old body verbatim.
