@@ -276,15 +276,14 @@ Bots, BFF and the Api must agree on these:
 ## Roadmap item for this repo
 
 **Phase 1, item 1 — DB migration plan**: review current Postgres schema/functions, propose a migration tool and a plan
-for versioned, reversible migrations going forward. *Status (2026-12-08): dbmate chosen (runs only as the compose
-`migrate` service), baseline migration in place, destructive up/down CI check; nine migrations, all CI green (B1, B4,
-B6 fixed; built-in owner bundle and "none" ruleset; proto v0.2.0: per-community economy, action results,
-`moderation_logs.required_actions`). Next, in priority order: B2+B3+B5 (ruleset resolution — blocks `CheckMessage`),
-D1; later/cuttable: `transfer_guild_owner`, D2/D5/D7, pgTAP. No game tables exist. Details:
-`.claude/db-migrations.md`.*
+for versioned, reversible migrations going forward. *Status (2026-12-15): dbmate chosen (runs only as the compose
+`migrate` service), baseline migration in place, destructive up/down CI check; eleven migrations, all CI green (B1, B2,
+B3, B4, B5, B6, D1 fixed; built-in owner bundle and "none" ruleset; proto v0.2.0: per-community economy, action results,
+`moderation_logs.required_actions`). Next: D7 (`gen_random_uuid`); D2/D5 (2026-12-13) and `transfer_guild_owner` (2026-12-15)
+cut from Phase 1 (owner); pgTAP undecided. No game tables exist. Details: `.claude/db-migrations.md`.*
 
 Phase 1 milestones touching this repo (full timeline in `../PROMPT.md`): **Dec 14** v0.2.0 DB migrations (done
-2026-12-08); **Dec 21** ruleset-resolution fixes (B2/B3/B5, D1); **Jan 11** code freeze. Cut from Phase 1:
+2026-12-08); **Dec 21** ruleset-resolution fixes (B2/B3/B5, D1; done 2026-12-15); **Jan 11** code freeze. Cut from Phase 1:
 dashboard, GameService, connection codes, daily reward, override UI, `transfer_guild_owner`, ban-list federation.
 
 Workflow per feature: owner proposes/plans the feature (Claude as sounding board) → owner implements → Claude reviews

@@ -106,11 +106,14 @@ Review of (1), first draft (2026-12-13), not applied yet: `ALTER TYPE platform_t
 Review of (2), first full draft (2026-12-15), tested by Claude on a throwaway DB (scratchpad, `sbci_m2`, 8 behaviour cases): fallback, platform filter, disabled override, B5 unique, NOT NULL and the cascade all pass. Two bugs: `ORDER BY` lost both `DESC`s (channel beats role/user, lowest priority wins); the `down` function body was reformatted, not verbatim (CI round-trip diff fails). Constraint/NOT NULL `down` restores exactly. Owner's local DB drifted again (new B5 constraint present while (2) unapplied; caused by the earlier empty-`down` rollback) — fix by hand before `up`.
 Re-test 2026-12-15: sort order fixed, all 8 cases pass; `down` body still not verbatim. Gotcha: `db/schema.sql` strips trailing whitespace, but Postgres stores function bodies byte-for-byte and CI compares raw `pg_dump`s — copy old bodies from the migration that last defined them (here baseline lines 512–541, trailing spaces after `SELECT`, `WHERE`, `ORDER BY`, `CASE`), never from `schema.sql`, and keep the IDE from reformatting.
 
-## Next session (from 2026-12-08)
+Done 2026-12-15: (1) `d522a52` and (2) `a70a625` pushed, CI destructive round trip green for both. D1, B2, B3, B5 fixed; Dec 21 milestone met. 11 migrations.
 
-1. **B2+B3+B5** (ruleset resolution, blocks the Api's `CheckMessage`; milestone Dec 21): server-wide overrides possible (B2), fallback to `guild_active_ruleset` / "none" (B3), `UNIQUE NULLS NOT DISTINCT` on `ruleset_overrides` (B5). Function change ⇒ `down` restores the old body verbatim.
-2. **D1** (`ruleset_overrides`/`moderation_logs` keyed by guild without `platform`; `p_platform` unused).
-3. Cross-repo follow-ups (owner, outside this repo): Api `addNewUser.ts` constraint name + `community_id` when bumping to proto `v0.2.0` (until then Api `AddNewUser` fails against this schema); Api fills `moderation_logs.required_actions` in `CheckMessage`; `../proto/.claude/db-changes-v0.2.0.md` can be marked as applied.
+## Next session (from 2026-12-15)
+
+1. **D7 `use_gen_random_uuid`**: 13 `id` defaults → `gen_random_uuid()`, then `DROP EXTENSION "uuid-ossp"`; `down` recreates the extension first, then the 13 old defaults (`public.uuid_generate_v4()`). No function bodies use it.
+2. ~~(c) `transfer_guild_owner`~~ cut from Phase 1 (owner, 2026-12-15), matching `../PROMPT.md`; plan kept under "Earlier plan" for Phase 2. Owner now on the Api (follow-ups in 3), D7 after.
+3. Api follow-ups for (1)/(2): `CheckMessage` passes `platform` (already a parameter); override inserts need `platform` and a non-NULL `ruleset_id`; constraint name `ruleset_overrides_platform_server_fk_channel_id_role_id_use_key` if mapped to `ALREADY_EXISTS`.
+4. Cross-repo follow-ups (owner, outside this repo): Api `addNewUser.ts` constraint name + `community_id` when bumping to proto `v0.2.0` (until then Api `AddNewUser` fails against this schema); Api fills `moderation_logs.required_actions` in `CheckMessage`; `../proto/.claude/db-changes-v0.2.0.md` can be marked as applied.
 
 Process used for v0.2.0 (worked well, keep it): owner writes migration → Claude reviews file → owner runs up → rollback → up locally → Claude checks the `schema.sql` diff → owner commits migration + `schema.sql`, notes in a separate `docs(claude)` commit → CI destructive round trip.
 
